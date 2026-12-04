@@ -1,6 +1,6 @@
 {
   "name": "open-template-base",
-  "version": "0.1.44",
+  "version": "0.1.45",
   "private": true,
   "description": "国际化 SaaS 业务系统脚手架（Bun + Next.js 16 + TypeScript 7）",
   "workspaces": [
