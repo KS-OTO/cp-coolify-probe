@@ -1,0 +1,76 @@
+# CI — 仅 PR → main（2026-12-01 极简版）
+#
+# owner 2026-12-01 明确授权：质量主防线在本地 husky，CI 只保留「服务端不可绕过」项。
+# 底线要求：必须包含 React Doctor 与 Qlty。
+#
+# 本 workflow 只跑 2 件事：
+#   1. Oxlint（本地 lint-staged 只覆盖暂存文件，且可被 --no-verify 跳过）
+#   2. gitleaks（只扫本 PR 新增提交，防密钥进历史）
+# React Doctor 由独立官方 v2 workflow（react-doctor.yml）承担。
+#
+# 其余全部下沉本地 / 第三方：
+#   - 全量测试、typecheck、knip、jscpd、i18n、oRPC、契约、OpenAPI、build → pre-commit / pre-push
+#   - 覆盖率 → Codecov / Qlty
+#   - Qlty 的 qlty check / qlty fmt 由 GitHub App 独立运行，不在本 workflow 重复
+#   - semgrep → 本地 pre-push 增量
+#
+# husky 可被 `--no-verify` / `HUSKY=0` 跳过；跳过即等于该项目无本地门禁。
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-gate:
+    name: Quality Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # react-doctor `--scope changed` 与 gitleaks 提交范围需要基线历史
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - name: Cache bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('**/bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      # 锁文件与依赖解析一致：钩子无法验证
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # 架构级规则（禁止手工 shadcn 实现、禁止页面内 Server Action、禁裸色板等）
+      - name: Lint (Oxlint)
+        run: bun run lint
+
+      # React Doctor 由独立官方 v2 workflow 承担（PR 评论/行内 review/score/趋势）。
+      # 不在本 job 重复运行裸 CLI。
+
+      # 只扫本 PR 新增提交，避免把其他分支/历史既有指纹算进来
+      - name: Secret scan (gitleaks)
+        env:
+          BASE_REF: ${{ github.base_ref || 'main' }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tar.gz \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz
+          echo "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  /tmp/gitleaks.tar.gz" | sha256sum --check --strict -
+          tar -xz -C /usr/local/bin -f /tmp/gitleaks.tar.gz gitleaks
+          gitleaks detect --source . --redact --verbose --log-opts="origin/${BASE_REF}..HEAD"

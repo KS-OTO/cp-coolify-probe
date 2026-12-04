@@ -1,0 +1,10 @@
+{
+  "name": "cp-migrate",
+  "private": true,
+  "dependencies": {
+    "@better-auth/utils": "0.5.1",
+    "drizzle-kit": "0.31.11",
+    "drizzle-orm": "0.45.4",
+    "postgres": "4.1.1"
+  }
+}

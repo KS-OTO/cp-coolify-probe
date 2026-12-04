@@ -1,0 +1,38 @@
+name: ❓ 问题 / 讨论
+description: 提一个需要讨论的问题
+labels: ["question"]
+assignees: []
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: 背景
+      description: 问题的来龙去脉
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: 具体问题
+      description: 问清楚是什么
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: 已尝试 / 调研
+      description: 自己做过哪些尝试 / 调研
+
+  - type: dropdown
+    id: topic
+    attributes:
+      label: 主题
+      options:
+        - 架构 / 选型
+        - 业务 / 流程
+        - 部署 / 运维
+        - 安全 / 合规
+        - 性能 / 优化
+        - other

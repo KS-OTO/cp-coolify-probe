@@ -1,0 +1,146 @@
+# ── 推送前门禁（2026-11-30：成为唯一测试门禁）──────────────────────────
+# CI（PR → main）已不再执行任何测试或覆盖率门禁，只做锁文件/静态规则/契约/构建校验。
+# 因此**全量测试只在本地这里跑**：推送前必须通过，否则拒绝推送。
+# 1. 纯文档变更（docs/**、*.md）→ 快速通道：无代码/配置影响，直接放行
+# 2. 代码/配置变更 → 全量门禁：
+#    intlayer 产物新鲜度 / 全量测试 / OpenAPI 漂移 / Semgrep blocking（增量：
+#    仅扫描本次推送涉及的代码文件；CI 已无 semgrep，全仓扫描需手动执行）
+# 并发：文件锁串行化——多 agent 并发推送排队执行，避免争抢 CPU 的超时重推循环。
+# 逃生门：SKIP_PUSH_GATE=1 git push ...（紧急场景，人工兜底；CI 不会补跑测试）
+if [ "${SKIP_PUSH_GATE:-0}" != "1" ]; then
+  set -e
+  T0=$(date +%s)
+  step() { echo "▸ [$(( $(date +%s) - T0 ))s] $1"; }
+
+  # 并发锁：mkdir 原子锁。路径必须用 --git-common-dir（主仓 .git）——
+  # worktree 下 .git 是文件，相对路径锁会永远失败并空等（2026-09-21 实测）。
+  # 主仓级锁 = 跨 worktree 全局互斥 ✓
+  GIT_COMMON=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || git rev-parse --git-common-dir)
+  LOCK="$GIT_COMMON/husky-push-lock"
+  waited=0
+  until mkdir "$LOCK" 2>/dev/null; do
+    waited=$((waited + 10))
+    if [ "$waited" -ge 600 ]; then echo "❌ 门禁锁等待超时（并发推送堆积）"; exit 1; fi
+    echo "⏳ 另一推送正在执行门禁，等待中 (${waited}s)..."
+    sleep 10
+  done
+  trap 'rmdir "$LOCK" 2>/dev/null' INT TERM EXIT
+
+  # 变更文件清单：本次推送（相对 origin/main 的 merge-base）涉及的文件
+  BASE=$(git merge-base origin/main HEAD 2>/dev/null || echo HEAD)
+  CHANGED=$(git diff --name-only --diff-filter=ACMR "$BASE" HEAD 2>/dev/null || true)
+
+  # ── 快速通道：纯文档变更（docs/** 或 *.md）→ 无代码/配置/契约影响 ──
+  if [ -z "$CHANGED" ] || ! echo "$CHANGED" | grep -qv -E '^(docs/|[^ ]*\.md$)'; then
+    rmdir "$LOCK" 2>/dev/null
+    trap - INT TERM EXIT
+    echo "📄 纯文档变更 → 快速通道（跳过全量门禁，总耗时 $(( $(date +%s) - T0 ))s）"
+    exit 0
+  fi
+
+  echo "🚀 Pre-push gate（代码/配置变更，跳过：SKIP_PUSH_GATE=1）"
+
+  # 1. intlayer 产物新鲜度
+  step "intlayer:build"
+  bun run intlayer:build
+
+  # 1.5 类型感知 lint（增量：仅本次推送代码文件；bug 类 + data 层 unsafe 阻断，~10s）
+  step "类型感知 lint（增量 gate）"
+  LINT_TYPES_BASE="$BASE" bun run lint:types --changed --gate
+
+  # 1.6 React Doctor（官方 v2 同源规则；本地与 CI 均跟随 npm latest）
+  step "react-doctor（改动范围）"
+  bunx react-doctor@latest --scope changed --blocking warning
+
+  # 2. 全量测试（**CI 不跑测试，这里是唯一测试门禁**；~5 分钟）
+  step "test 全量（唯一测试门禁，CI 已不执行）"
+  bun run test
+
+  # 3. 死代码门禁（knip：未使用的导出 / 导出类型 / 文件 / 依赖；~30s）
+  step "knip 死代码"
+  bun run knip:check
+
+  # 4. OpenAPI 生成物漂移
+  step "openapi:generate + 漂移检测"
+  bun run openapi:generate
+  if ! git diff --exit-code -- src/lib/openapi/generated/openapi.json >/dev/null; then
+    echo "❌ openapi.json 有未提交的生成物变更——请提交后再推送："
+    git --no-pager diff --stat -- src/lib/openapi/generated/openapi.json
+    exit 1
+  fi
+
+  # 5. Semgrep blocking（增量：仅本次推送涉及的代码文件；与 CI 同规则集）
+  #    Windows 下 CreateProcess 命令行上限 32767 字符，文件数多时一次性传参会
+  #    "Argument list too long"（issue #44 回归）。改为**按字符长度分批**调用，
+  #    每批 ≤ SEMGREP_BATCH_CHARS 字符，任意批命中即整体失败（语义等同单次全量）。
+  step "semgrep blocking（增量 $(echo "$CHANGED" | wc -l) 个文件，分批）"
+  SEMGREP_BATCH_CHARS=${SEMGREP_BATCH_CHARS:-6000}
+  TARGETS_FILE="$GIT_COMMON/husky-semgrep-targets.txt"
+  printf '%s\n' "$CHANGED" > "$TARGETS_FILE"
+
+  sg_batch=""
+  sg_len=0
+  sg_no=0
+  sg_fail=0
+  sg_run_batch() {
+    [ -n "$sg_batch" ] || return 0
+    sg_no=$((sg_no + 1))
+    echo "  · semgrep batch #$sg_no（${sg_len} 字符）"
+    # shellcheck disable=SC2086
+    semgrep scan \
+      --config p/ci \
+      --config p/github-actions \
+      --config p/dockerfile \
+      --config p/docker-compose \
+      --config p/package-managers \
+      --error \
+      --metrics off \
+      --quiet \
+      -- $sg_batch || sg_fail=1
+    sg_batch=""
+    sg_len=0
+  }
+
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    sg_batch="${sg_batch:+$sg_batch }$f"
+    sg_len=$((sg_len + ${#f} + 1))
+    if [ "$sg_len" -ge "$SEMGREP_BATCH_CHARS" ]; then sg_run_batch; fi
+  done < "$TARGETS_FILE"
+  sg_run_batch
+  rm -f "$TARGETS_FILE"
+
+  if [ "$sg_fail" -ne 0 ]; then
+    echo "❌ semgrep blocking 命中阻断项（见上方 finding）"
+    exit 1
+  fi
+
+  rmdir "$LOCK" 2>/dev/null
+  trap - INT TERM EXIT
+  echo "✅ Pre-push gate passed（总耗时 $(( $(date +%s) - T0 ))s）"
+  set +e
+fi
+
+# ── 主干保护：禁止直推 main（未走 PR 的 push 一律拦截）─────────────────
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$remote_ref" = "refs/heads/main" ] || continue
+  if [ "$local_sha" = "0000000000000000000000000000000000000000" ]; then
+    echo "❌ 禁止删除 main 分支"
+    exit 1
+  fi
+  if git rev-parse -q --verify "${local_sha}^2" >/dev/null 2>&1; then
+    continue
+  fi
+  subject=$(git log -1 --pretty=%s "$local_sha" 2>/dev/null || true)
+  if echo "$subject" | grep -qE '\(#[0-9]+\)$'; then
+    continue
+  fi
+  echo ""
+  echo "❌ 禁止直推 main——主干变更必须走 PR 合并审查流程"
+  echo "   检测到更新 refs/heads/main 的非合并提交：$local_ref ($local_sha)"
+  echo "   正确姿势：git checkout -b fix/your-topic && git push -u origin fix/your-topic"
+  echo "   （确需直推的例外场景：git push --no-verify——CI 已无主干来源检查，无留痕兜底）"
+  exit 1
+done
+
+exit 0

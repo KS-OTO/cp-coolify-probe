@@ -1,0 +1,85 @@
+"use client";
+
+import type { Invitation } from "better-auth/client";
+
+import type { OrganizationAuthClient } from "@better-auth-ui/core/plugins/organization";
+import { useAuth, useAuthPlugin } from "@better-auth-ui/react";
+import {
+  useAcceptInvitation,
+  useRejectInvitation,
+} from "@better-auth-ui/react/plugins/organization";
+import { Check, Clock, X } from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
+import { Spinner } from "@/components/ui/spinner";
+import { organizationPlugin } from "@/lib/auth/organization-plugin";
+import { useAppFormatter } from "@/lib/i18n/use-app-formatter";
+
+export type UserInvitationRowProps = {
+  invitation: Invitation & { organizationName?: string };
+};
+
+/**
+ * Single invitation row with accept/reject actions for the current user.
+ */
+export function UserInvitationRow({ invitation }: UserInvitationRowProps) {
+  const { authClient } = useAuth<OrganizationAuthClient>();
+  const { localization: organizationLocalization, roles } = useAuthPlugin(organizationPlugin);
+  const { formatDate } = useAppFormatter();
+
+  const { mutate: acceptInvitation, isPending: isAccepting } = useAcceptInvitation(authClient);
+
+  const { mutate: rejectInvitation, isPending: isRejecting } = useRejectInvitation(authClient);
+
+  return (
+    <Item>
+      <ItemMedia variant="icon">
+        <Clock />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>
+          {invitation.organizationName}
+          <Badge variant="secondary">{roles?.[invitation.role] ?? invitation.role}</Badge>
+        </ItemTitle>
+        <ItemDescription>
+          {formatDate(new Date(invitation.createdAt), {
+            dateStyle: "medium",
+            timeStyle: "short",
+          })}
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={isAccepting || isRejecting}
+          onClick={() => acceptInvitation({ invitationId: invitation.id })}
+        >
+          {isAccepting ? <Spinner /> : <Check />}
+
+          {organizationLocalization.accept}
+        </Button>
+
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-8 text-destructive"
+          disabled={isAccepting || isRejecting}
+          onClick={() => rejectInvitation({ invitationId: invitation.id })}
+          aria-label={organizationLocalization.rejectInvitation}
+        >
+          {isRejecting ? <Spinner /> : <X />}
+        </Button>
+      </ItemActions>
+    </Item>
+  );
+}

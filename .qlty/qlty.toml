@@ -1,0 +1,53 @@
+# Qlty 分析配置（2026-09-11 对齐项目工具链）
+#
+# 工具链原则（AGENTS.md）：Oxlint 唯一 linter、Oxfmt 唯一 formatter——
+# biome 在 qlty 里作为第二 lint/format 层会与 oxfmt 冲突（历史 721 项 fmt 意见
+# 全部源自双 formatter 并存）且与 oxlint 规则重复，故整体关闭；
+# a11y/correctness 类真问题已在 2026-09-11 修复（见 CHANGELOG），残余记录于
+# docs/后端全栈规划/CI与质量控制/qlty-技术债与关闭清单.md。
+config_version = "0"
+
+# docs/** 含密钥笔记（trufflehog 误报源）与 AI 生成文档；产物目录排除。
+# 邮件模板 localization 是纯翻译数据表（better-auth 官方组件文案覆盖，简繁成对
+# 声明同一组 key）：结构重复即数据本身、无可抽象逻辑，且 `[[triage]]` 对内置
+# 结构规则不生效（qlty 0.677 实测 `qlty build` 仍上报），故整文件排除分析。
+# 其余源码结构度量必须修代码，不得在此排除。
+exclude_patterns = [
+  "**/node_modules/**",
+  "coverage/**",
+  ".intlayer/**",
+  ".next/**",
+  "docs/**",
+  "src/lib/email/localization.ts",
+]
+
+# 结构度量（similar-code/complexity 等）：每个 issue 默认由云端门禁按新增判定。
+# 例外仅限「纯翻译数据表」：`*.content.ts` 按 locale/场景并列声明同一组 key，
+# 结构重复即数据本身、无可抽象逻辑；相似度判定不是缺陷。
+[[triage]]
+match.rules = ["qlty:similar-code"]
+match.file_patterns = ["**/*.content.ts"]
+set.ignored = true
+
+# 测试替身（fakeDb 等）以分支返回模拟 Drizzle 查询链，return 数量天然高；
+# 结构度量对生产代码有意义，测试夹具降为 monitor（只记录不阻塞）。
+[[triage]]
+match.rules = ["qlty:return-statements"]
+match.file_patterns = [
+  "**/*.test.ts",
+  "**/*.test.tsx",
+  "**/*.spec.ts",
+  "**/*.spec.tsx",
+  "tests/**",
+  "test-setup.ts",
+]
+set.level = "low"
+set.mode = "monitor"
+
+[[source]]
+name = "default"
+default = true
+
+[[plugin]]
+name = "biome"
+mode = "disabled"

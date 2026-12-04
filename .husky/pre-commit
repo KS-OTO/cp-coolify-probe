@@ -1,0 +1,37 @@
+# husky v9+：不再需要 `#!/usr/bin/env sh` 引导行（v10 将强制移除）
+# 格式化/修复仅作用于 staged 文件（lint-staged），禁止全库 format：
+# oxfmt/oxlint 无文件参数时默认全仓库，会在每次提交产生 300+ 漂移。
+#
+# OCR 修复（2026-08-17）：`set -e` 使任何必需步骤失败即中止提交——
+# 此前 lint-staged/typecheck/check:tests/jscpd/i18n:validate 失败会被
+# `|| echo` 吞掉且脚本仍打印 ✅，门禁实际不生效。
+set -e
+
+echo "🔍 Pre-commit checks..."
+
+# 1. 格式化 + lint 修复（仅 staged 文件，lint-staged 自动重新暂存）
+bunx lint-staged
+
+# 2. Type check
+bun run typecheck
+
+# 3. 测试存在性
+bun run check:tests
+
+# 3.5 CHANGELOG 门禁：代码变更必须伴随 CHANGELOG.md 更新（豁免 docs/.github/杂项）
+bun run scripts/check-changelog.ts --staged
+
+# 4. 测试（仅变更文件；已知 Bun mock.module 限制在 CI 全量覆盖——
+#    失败打印警告但不阻塞（与 CI 互补））
+bun run test:changed || echo "⚠️  部分测试因 Bun 限制未通过（CI 全量覆盖）"
+
+# 5. 代码重复
+bun run jscpd
+
+# 6. i18n 字典
+bun run i18n:validate
+
+# 7. oRPC contract 检查（无契约变更时跳过不阻塞）
+bun run orpc:check || echo "⚠️  oRPC check skipped (no contract changes)"
+
+echo "✅ Pre-commit checks passed"

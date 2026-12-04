@@ -1,0 +1,5 @@
+# oxfmt 默认读取本文件（与 .gitignore 并列）；生成物必须与 generator 输出逐字一致，
+# 故不允许格式化（scripts/contract/generate-error-catalog.ts --check 做字节比对）。
+src/lib/contract/error-catalog.generated.ts
+# 签名向量由 docs/contracts/signing/vectors/generate.ts 生成并逐字比对
+docs/contracts/signing/vectors/*.json

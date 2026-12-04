@@ -1,0 +1,2 @@
+ALTER TABLE "email_providers" DROP CONSTRAINT "email_providers_port_allowed";--> statement-breakpoint
+ALTER TABLE "email_providers" ADD CONSTRAINT "email_providers_port_allowed" CHECK ("email_providers"."port" IN (25, 465, 587, 1025, 2525));

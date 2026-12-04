@@ -1,0 +1,44 @@
+# Docker 构建上下文白名单式排除（部署方案 §5.1）
+# 原则：密钥与本地产物绝不进构建上下文；镜像只需运行时物料
+
+# 版本库与本地工具产物
+.git
+.github
+.idea
+.vscode
+.agents
+.trae
+.qlty
+coverage
+playwright-report
+test-results
+tasks
+logs
+.tmp-*
+*.log
+*.tsbuildinfo
+
+# 本地构建产物（镜像内重新构建）
+node_modules
+# migrate 独立依赖目录的本地安装产物（镜像内按 lock 重装）
+deploy/images/migrate/node_modules
+.next
+.intlayer
+
+# 运行时上传物（绝不进构建上下文/镜像）
+data
+
+# 密钥与环境文件（.env.example 亦不进镜像）
+.env*
+!.env.d.ts
+
+# 文档与测试（docs/ 含内部密钥文档，绝不进镜像）
+docs
+tests
+playwright.config.ts
+*.md
+!README.md
+
+# 临时与系统文件
+.DS_Store
+Thumbs.db

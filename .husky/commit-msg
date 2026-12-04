@@ -1,0 +1,13 @@
+#!/usr/bin/env sh
+# Commit-msg 钩子：commitlint 强制 Conventional Commits
+# 与 .github/workflows/pr-title.yml 双层保险
+# 已知：依赖机器人（dependabot[bot]）的 commit 也走 commitlint——它本就符合 chore(deps) 格式故无需绕过
+set -e
+
+bunx --no-install commitlint --edit "$1" || {
+  echo "❌ commit message 不符合 Conventional Commits 规范"
+  echo "   正确格式：<type>(<scope>): <subject>"
+  echo "   允许 type: feat / fix / refactor / perf / docs / test / build / ci / chore / style / revert"
+  echo "   例：fix(auth): 修 OIDC 回调在 zh-HK 区域下 404"
+  exit 1
+}

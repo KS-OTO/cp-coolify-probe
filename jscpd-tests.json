@@ -1,0 +1,10 @@
+{
+  "threshold": 100,
+  "reporters": ["json"],
+  "output": "./coverage/jscpd-tests",
+  "format": ["typescript", "tsx"],
+  "ignore": ["**/node_modules/**", "**/.next/**", "**/coverage/**"],
+  "minLines": 20,
+  "minTokens": 50,
+  "gitignore": true
+}

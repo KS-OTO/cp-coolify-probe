@@ -1,0 +1,108 @@
+# Codecov 覆盖率配置（2026-09-11 首次接入；2026-09-14 依 codecov-action v7 精确化）
+#
+# 文档：https://docs.codecov.com/docs/codecovyml-reference
+# 校验：POST 本文件至 https://api.codecov.io/validate（400 = 非法字段）
+# 上传：ci.yml coverage job（bun test --coverage --coverage-reporter=lcov，单报告上传，
+#       多报告自动合并无需配置，见 docs.codecov.com/docs/merging-reports）
+#
+# 上传凭据：GitHub Secret CODECOV_TOKEN（私有仓必须，无 token 上传会被 401 静默丢弃）
+# Action：codecov/codecov-action v7.0.0（2026-06-07：签名密钥迁移 codecovsecops；
+#         v6.0.1 起含 run 步骤模板注入修复 VULN-1652；v6.0.0 起 node24 运行时）
+#
+# 门禁策略（双层）：
+#   1. CI 硬门禁：lcov 解析（行 84% / 函数 78%），防整体回退（ci.yml「Enforce coverage」）
+#      2026-09-11 实测 CI 基线：行 84.38% / 函数 79.05%——85% 书面标准历史上从未真实达成，
+#      补齐至 85% 为覆盖率技术债（issue 追踪）
+#   2. Codecov 状态门禁：project auto+1% 防回退 + patch 75% 阻塞
+#      + 组件级同规则下发（backend/frontend 文件夹精度，见 component_management）
+
+codecov:
+  require_ci_to_pass: true # 等 CI 全绿再出状态/评论，防半程误报
+  branch: main
+  notify:
+    notify_error: true # 上报处理失败在 PR 评论显性提示（上传静默丢弃可见化）
+
+github_checks:
+  annotations: true # PR diff 行级注解：未覆盖行直接标注在改动处
+
+coverage:
+  precision: 2
+  round: down
+  range: 70..90 # 徽章颜色参考带（红→黄→绿）
+  status:
+    project:
+      default:
+        target: auto # 基线=main 当前水平（行 84.38% / 函数 79.05%）
+        threshold: 1% # 容忍 1 个百分点噪声（代码搬移、统计抖动）
+        if_ci_failed: error
+        # 显式声明（语义=默认）：删除行按基线调整，公平对比、防删代码刷分。
+        # 不用 fully_covered_patch：其语义等价于要求每个 PR patch 覆盖 100%，
+        # 与下方 patch 75% 目标冲突（官方文档 docs.codecov.com/docs/removed-code-behavior）。
+        removed_code_behavior: adjust_base
+    patch:
+      default:
+        target: 75% # 新增/改动行覆盖目标，渐进收紧
+        informational: false # 2026-09-11 转正：新增/改动行覆盖 <75% 阻塞 PR
+
+comment:
+  layout: header, diff, components
+  require_changes: true # 覆盖率无变化不刷屏
+
+# Components：纯 yaml 虚拟过滤器，无需拆分上传（见 docs.codecov.com/docs/components）。
+# 划分与 .github/labeler.yml 的 area 标签对齐；src/lib 归 backend（i18n/auth 均为业务逻辑）。
+# src/config/**（路由/SEO 等前端侧配置）与 src/proxy.ts（服务端代理）2026-09-14 起纳入，
+# src 全量文件归入组件，杜绝统计盲区。
+# default_rules 同时下发 project 与 patch 状态：组件级文件夹精确门禁。
+component_management:
+  default_rules:
+    statuses:
+      - type: project
+        target: auto
+        threshold: 1%
+        if_ci_failed: error
+        branches:
+          - "!main" # main 上组件状态仅报告，PR 侧才作判定
+      - type: patch
+        target: 75%
+        branches:
+          - "!main"
+  individual_components:
+    - component_id: backend
+      name: backend（server/data/actions/schemas/db/lib/proxy）
+      paths:
+        - src/server/**
+        - src/data/**
+        - src/actions/**
+        - src/schemas/**
+        - src/db/**
+        - src/lib/**
+        - src/proxy.ts
+    - component_id: frontend
+      name: frontend（app/components/stores/hooks/config）
+      paths:
+        - src/app/**
+        - src/components/**
+        - src/stores/**
+        - src/hooks/**
+        - src/config/**
+
+# 非生产代码不计入覆盖率
+ignore:
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "**/*.spec.ts"
+  - "tests/**"
+  - "scripts/**"
+  - "test-setup.ts" # 测试全局 preload（happy-dom 注册与 env 兜底）
+  # 生成物（2026-09-14 补，issue #36）：此前被计入统计，虚增分母
+  # （实测 .intlayer 产物的 dictionaries.cjs 出现在单文件违规清单）
+  - ".intlayer/**"
+  - "src/lib/openapi/generated/**"
+  # W13-c：Route Handler 胶水（挂载层 IO）与 CLI 门禁脚本——逻辑已下沉
+  # security-plugins.ts / checkSpec（进程内测试覆盖），与单文件门禁排除口径一致
+  - "src/app/api/rpc/[[...rest]]/route.ts"
+  - "src/lib/openapi/contract-check.ts"
+  - "drizzle/**"
+  # 测试基建（模块桩 / fixture / 渲染辅助）：与 check-coverage-per-file.ts 的
+  # `**/test-utils.ts` 排除口径、check-tests.ts 的 isTestInfraFile 一致
+  - "**/test-utils.ts"

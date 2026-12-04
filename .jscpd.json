@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schemas.opencollective.com/jscpd.json",
+  "threshold": 1.83,
+  "reporters": ["html", "console", "json"],
+  "output": "./coverage/jscpd",
+  "format": [
+    "typescript",
+    "tsx",
+    "javascript",
+    "jsx",
+    "json",
+    "yaml",
+    "markdown"
+  ],
+  "ignore": [
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/coverage/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/docs/**",
+    "**/docs/参考代码/**",
+    "**/src/components/auth/**",
+    "**/migrations/**",
+    "**/drizzle/meta/**",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/tests/**",
+    "**/drizzle.config.ts",
+    "**/*.config.ts",
+    "**/*.config.js"
+  ],
+  "ignoreCase": false,
+  "minLines": 5,
+  "minTokens": 50,
+  "noSymlinks": true,
+  "gitignore": true
+}

@@ -1,0 +1,266 @@
+# ============================================================================
+# CNB 侧流水线配置 —— 仅存于本镜像库，不进 GitHub 主库（issue #130 L2 方案）
+#
+# 架构：GitHub moatbit/cp 为唯一真源；本仓库（copy_moatbit/cp）为只读镜像库。
+#   - main 由 git-sync rebase 模式定时同步（rebase 保留本文件等 CNB 特有配置）
+#   - 人不在 CNB 直接开发；本文件演进 = 实施方直推 CNB main（部署配置不入主库，红线同构）
+#
+# 链路（2026-09-23 定稿）：GitHub merge → sync push → 本 push 事件
+#   → deving 基线构建（一次性 PG + 三镜像）→ SSH 部署 deving（flock 互斥 + migrate + 健康检查）
+#
+# tag 规范：web-deving-<sha7>（基线专属）/ worker-<sha7>、migrate-<sha7>（环境无关，槽位复用）
+# 体积门禁：**由宿主导入脚本判定**（`.cnb/deploy-remote.sh` 拉取后 `docker image inspect` 实测，>400MB 直接失败）
+#   CNB 侧不再单设门禁阶段：该阶段曾稳定在 200–280 ms 报错（与脚本内容无关，隔离探针同样的脚本可通过）
+#   红线用于抓「误把 node_modules / 构建缓存打进镜像」（那类回归会直接 +500MB），不是压缩目标
+# 陷阱备忘：① dind 无默认 bridge（禁用 inspect 取 IP，用端口发布+host 网络）
+#           ② YAML 内禁 heredoc（顶格结束符断块标量，远程脚本走 .cnb/*.sh + stdin 重定向）
+# ============================================================================
+main:
+  # 定时同步：每日 12:00 拉取 GitHub 主库（急用走 api_trigger_sync/manual 按钮）（含全部 tag）
+  "crontab: 0 12 * * *":
+    - runner:
+        cpus: 2
+      imports: https://cnb.cool/copy_moatbit/secrets/-/blob/main/git-sync.yml
+      stages:
+        - name: sync-from-github
+          image: alpine:3.19
+          script: |
+            apk add -q git
+            git remote add source "https://${GIT_USERNAME}:${GIT_ACCESS_TOKEN}@github.com/moatbit/cp.git" 2>/dev/null || true
+            git fetch -q source main
+            git push -q "https://cnb:${CNB_TOKEN}@cnb.cool/copy_moatbit/cp.git" "FETCH_HEAD:refs/heads/main"
+            git push -q --tags "https://cnb:${CNB_TOKEN}@cnb.cool/copy_moatbit/cp.git" || true
+            echo "SYNC_OK $(git rev-parse --short FETCH_HEAD)"
+
+  # deving 基线构建+部署：同步/直推到本仓库 main 时自动触发（merge 即上线）
+  push:
+    - name: build-and-deploy-deving-baseline
+      services:
+        - docker
+      imports:
+        - https://cnb.cool/copy_moatbit/secrets/-/blob/main/build-env-deving.yml
+        - https://cnb.cool/copy_moatbit/secrets/-/blob/main/agent-ssh.yml
+      runner:
+        cpus: 8
+      stages:
+        - name: 注入 npmmirror 镜像源
+          script: |
+            grep -q "registry" bunfig.toml || sed -i 's|^\[install\]|[install]\nregistry = "https://registry.npmmirror.com"|' bunfig.toml
+            head -3 bunfig.toml
+        - name: docker login CNB 制品库
+          script: echo "$CNB_TOKEN" | docker login docker.cnb.cool -u cnb --password-stdin
+        - name: build migrate 镜像（环境无关，仅建镜像不改库）
+          script: |
+            SHA7=$(echo "${CNB_COMMIT}" | cut -c1-7)
+            docker build --target migrate -t docker.cnb.cool/copy_moatbit/cp:migrate-$SHA7 .
+        - name: 启动一次性构建 PG（pgvector pg18，与服务器同源）
+          script: |
+            docker run -d --name build-pg -p 127.0.0.1:15432:5432 -e POSTGRES_USER=cp_build -e POSTGRES_PASSWORD=cp_build -e POSTGRES_DB=open_template pgvector/pgvector:pg18
+            for i in $(seq 1 30); do docker exec build-pg pg_isready -U cp_build -d open_template >/dev/null 2>&1 && break; sleep 2; done
+            docker exec build-pg pg_isready -U cp_build -d open_template
+            echo "PG ready via 127.0.0.1:15432（dind 无默认 bridge，禁用 inspect 取 IP）"
+        - name: 对一次性库执行 migrate
+          script: |
+            SHA7=$(echo "${CNB_COMMIT}" | cut -c1-7)
+            docker run --rm --network host -e CI=true -e DATABASE_URL="postgres://cp_build:cp_build@127.0.0.1:15432/open_template" docker.cnb.cool/copy_moatbit/cp:migrate-$SHA7
+        - name: build web 镜像（deving 基线，standalone，预渲染连一次性 PG）
+          script: |
+            SHA7=$(echo "${CNB_COMMIT}" | cut -c1-7)
+            docker build --network host --target runtime -t docker.cnb.cool/copy_moatbit/cp:web-deving-$SHA7 \
+              --build-arg DATABASE_URL="postgres://cp_build:cp_build@127.0.0.1:15432/open_template" \
+              --build-arg BETTER_AUTH_SECRET="$BETTER_AUTH_SECRET" \
+              --build-arg BETTER_AUTH_URL="$BETTER_AUTH_URL" \
+              --build-arg NEXT_PUBLIC_APP_URL="$NEXT_PUBLIC_APP_URL" \
+              --build-arg NEXT_PUBLIC_SITE_URL="$NEXT_PUBLIC_SITE_URL" \
+              --build-arg NEXT_PUBLIC_TENCENT_RUM_APP_ID="$NEXT_PUBLIC_TENCENT_RUM_APP_ID" \
+              --build-arg NEXT_PUBLIC_TENCENT_RUM_REGION="$NEXT_PUBLIC_TENCENT_RUM_REGION" \
+              --build-arg APP_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              --build-arg APP_COMMIT_SHA="$CNB_COMMIT" .
+        - name: build worker 镜像（环境无关）
+          script: |
+            SHA7=$(echo "${CNB_COMMIT}" | cut -c1-7)
+            docker build --target worker -t docker.cnb.cool/copy_moatbit/cp:worker-$SHA7 .
+            docker build --target auth -t docker.cnb.cool/copy_moatbit/cp:auth-$SHA7 .
+            docker build --target billing-worker -t docker.cnb.cool/copy_moatbit/cp:billing-worker-$SHA7 .
+        - name: push 五镜像
+          script: |
+            SHA7=$(echo "${CNB_COMMIT}" | cut -c1-7)
+            docker push docker.cnb.cool/copy_moatbit/cp:migrate-$SHA7
+            docker push docker.cnb.cool/copy_moatbit/cp:web-deving-$SHA7
+            docker push docker.cnb.cool/copy_moatbit/cp:worker-$SHA7
+            docker push docker.cnb.cool/copy_moatbit/cp:auth-$SHA7
+            docker push docker.cnb.cool/copy_moatbit/cp:billing-worker-$SHA7
+        - name: 部署 deving 基线（拉取+迁移+滚动替换+健康检查）
+          image: alpine:3.19
+          script: |
+            SHA7=$(echo "${CNB_COMMIT}" | cut -c1-7)
+            sed -i 's|dl-cdn.alpinelinux.org|mirrors.aliyun.com|' /etc/apk/repositories && apk add -q openssh-client
+            printf '%b' "$DEPLOY_SSH_KEY" > /tmp/dk && chmod 600 /tmp/dk
+            ssh -i /tmp/dk -p "$DEPLOY_SSH_PORT" -o StrictHostKeyChecking=no -o BatchMode=yes "$DEPLOY_SSH_USER@$DEPLOY_SSH_HOST" "S='$SHA7' WEB_IMAGE='docker.cnb.cool/copy_moatbit/cp:web-deving-$SHA7' WORKER_IMAGE='docker.cnb.cool/copy_moatbit/cp:worker-$SHA7' MIGRATE_IMAGE='docker.cnb.cool/copy_moatbit/cp:migrate-$SHA7' AUTH_IMAGE='docker.cnb.cool/copy_moatbit/cp:auth-$SHA7' BILLING_WORKER_IMAGE='docker.cnb.cool/copy_moatbit/cp:billing-worker-$SHA7' DEPLOY_DIR='/opt/cp/deving' HEALTH_URL='http://127.0.0.1:3011/api/health' bash -s" < .cnb/deploy-remote.sh
+      failStages:
+        - name: teardown 构建残留
+          script: docker rm -f build-pg || true
+
+# 手动立即同步（按钮定义见 .cnb/web_trigger.yml → main 分支详情页）
+$:
+  web_trigger_sync_from_github:
+    - runner:
+        cpus: 2
+      imports: https://cnb.cool/copy_moatbit/secrets/-/blob/main/git-sync.yml
+      stages:
+        - name: sync-from-github-manual
+          image: alpine:3.19
+          script: |
+            apk add -q git
+            git remote add source "https://${GIT_USERNAME}:${GIT_ACCESS_TOKEN}@github.com/moatbit/cp.git" 2>/dev/null || true
+            git fetch -q source main
+            git push -q "https://cnb:${CNB_TOKEN}@cnb.cool/copy_moatbit/cp.git" "FETCH_HEAD:refs/heads/main"
+            git push -q --tags "https://cnb:${CNB_TOKEN}@cnb.cool/copy_moatbit/cp.git" || true
+            echo "SYNC_OK $(git rev-parse --short FETCH_HEAD)"
+
+  # API 远程触发通道（StartBuild 的 event 必须为 api_trigger*）
+  api_trigger_sync_from_github:
+    - runner:
+        cpus: 2
+      imports: https://cnb.cool/copy_moatbit/secrets/-/blob/main/git-sync.yml
+      stages:
+        - name: sync-from-github-api
+          image: alpine:3.19
+          script: |
+            apk add -q git
+            git remote add source "https://${GIT_USERNAME}:${GIT_ACCESS_TOKEN}@github.com/moatbit/cp.git" 2>/dev/null || true
+            git fetch -q source main
+            git push -q "https://cnb:${CNB_TOKEN}@cnb.cool/copy_moatbit/cp.git" "FETCH_HEAD:refs/heads/main"
+            git push -q --tags "https://cnb:${CNB_TOKEN}@cnb.cool/copy_moatbit/cp.git" || true
+            echo "SYNC_OK $(git rev-parse --short FETCH_HEAD)"
+
+  # 重部署/回滚通道：StartBuild env 传 {CNB_DEPLOY_SHA: "<sha7>"} 可部署任意已构建 tag（默认当前 main）
+  api_trigger_deploy:
+    - name: redeploy-deving-baseline
+      imports:
+        - https://cnb.cool/copy_moatbit/secrets/-/blob/main/agent-ssh.yml
+      stages:
+        - name: 部署 deving 基线
+          image: alpine:3.19
+          script: |
+            sed -i 's|dl-cdn.alpinelinux.org|mirrors.aliyun.com|' /etc/apk/repositories && apk add -q openssh-client
+            SHA7="${CNB_DEPLOY_SHA:-$(echo "${CNB_COMMIT}" | cut -c1-7)}"
+            printf '%b' "$DEPLOY_SSH_KEY" > /tmp/dk && chmod 600 /tmp/dk
+            ssh -i /tmp/dk -p "$DEPLOY_SSH_PORT" -o StrictHostKeyChecking=no -o BatchMode=yes "$DEPLOY_SSH_USER@$DEPLOY_SSH_HOST" "S='$SHA7' WEB_IMAGE='docker.cnb.cool/copy_moatbit/cp:web-deving-$SHA7' WORKER_IMAGE='docker.cnb.cool/copy_moatbit/cp:worker-$SHA7' MIGRATE_IMAGE='docker.cnb.cool/copy_moatbit/cp:migrate-$SHA7' AUTH_IMAGE='docker.cnb.cool/copy_moatbit/cp:auth-$SHA7' BILLING_WORKER_IMAGE='docker.cnb.cool/copy_moatbit/cp:billing-worker-$SHA7' DEPLOY_DIR='/opt/cp/deving' HEALTH_URL='http://127.0.0.1:3011/api/health' bash -s" < .cnb/deploy-remote.sh
+
+  # 毕业晋升通道：同 sha 以 dev 参数重建（web-dev-<sha7>）并部署 dev（测试同学环境）
+  # 触发：StartBuild event=api_trigger_promote_dev（无需额外 env）；前置=槽位/基线验证通过
+  api_trigger_promote_dev:
+    - name: build-and-deploy-dev（毕业晋升）
+      services:
+        - docker
+      imports:
+        - https://cnb.cool/copy_moatbit/secrets/-/blob/main/build-env-dev.yml
+        - https://cnb.cool/copy_moatbit/secrets/-/blob/main/agent-ssh.yml
+      runner:
+        cpus: 8
+      stages:
+        - name: 注入 npmmirror 镜像源
+          script: |
+            grep -q "registry" bunfig.toml || sed -i 's|^\[install\]|[install]\nregistry = "https://registry.npmmirror.com"|' bunfig.toml
+            head -3 bunfig.toml
+        - name: docker login CNB 制品库
+          script: echo "$CNB_TOKEN" | docker login docker.cnb.cool -u cnb --password-stdin
+        - name: build migrate 镜像（环境无关，幂等重建）
+          script: |
+            SHA7="${CNB_DEPLOY_SHA:-$(echo "${CNB_COMMIT}" | cut -c1-7)}"
+            docker build --target migrate -t docker.cnb.cool/copy_moatbit/cp:migrate-$SHA7 .
+        - name: 启动一次性构建 PG
+          script: |
+            docker run -d --name build-pg-dev -p 127.0.0.1:15433:5432 -e POSTGRES_USER=cp_build -e POSTGRES_PASSWORD=cp_build -e POSTGRES_DB=open_template pgvector/pgvector:pg18
+            for i in $(seq 1 30); do docker exec build-pg-dev pg_isready -U cp_build -d open_template >/dev/null 2>&1 && break; sleep 2; done
+            docker exec build-pg-dev pg_isready -U cp_build -d open_template
+        - name: 对一次性库执行 migrate
+          script: |
+            SHA7="${CNB_DEPLOY_SHA:-$(echo "${CNB_COMMIT}" | cut -c1-7)}"
+            docker run --rm --network host -e CI=true -e DATABASE_URL="postgres://cp_build:cp_build@127.0.0.1:15433/open_template" docker.cnb.cool/copy_moatbit/cp:migrate-$SHA7
+        - name: build web 镜像（dev 参数内联）
+          script: |
+            SHA7="${CNB_DEPLOY_SHA:-$(echo "${CNB_COMMIT}" | cut -c1-7)}"
+            docker build --network host --target runtime -t docker.cnb.cool/copy_moatbit/cp:web-dev-$SHA7 \
+              --build-arg DATABASE_URL="postgres://cp_build:cp_build@127.0.0.1:15433/open_template" \
+              --build-arg BETTER_AUTH_SECRET="$BETTER_AUTH_SECRET" \
+              --build-arg BETTER_AUTH_URL="$BETTER_AUTH_URL" \
+              --build-arg NEXT_PUBLIC_APP_URL="$NEXT_PUBLIC_APP_URL" \
+              --build-arg NEXT_PUBLIC_SITE_URL="$NEXT_PUBLIC_SITE_URL" \
+              --build-arg NEXT_PUBLIC_TENCENT_RUM_APP_ID="$NEXT_PUBLIC_TENCENT_RUM_APP_ID" \
+              --build-arg NEXT_PUBLIC_TENCENT_RUM_REGION="$NEXT_PUBLIC_TENCENT_RUM_REGION" \
+              --build-arg APP_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              --build-arg APP_COMMIT_SHA="$SHA7" .
+        - name: build worker 镜像（环境无关，幂等重建）
+          script: |
+            SHA7="${CNB_DEPLOY_SHA:-$(echo "${CNB_COMMIT}" | cut -c1-7)}"
+            docker build --target worker -t docker.cnb.cool/copy_moatbit/cp:worker-$SHA7 .
+            docker build --target auth -t docker.cnb.cool/copy_moatbit/cp:auth-$SHA7 .
+            docker build --target billing-worker -t docker.cnb.cool/copy_moatbit/cp:billing-worker-$SHA7 .
+        - name: push 五镜像
+          script: |
+            SHA7="${CNB_DEPLOY_SHA:-$(echo "${CNB_COMMIT}" | cut -c1-7)}"
+            docker push docker.cnb.cool/copy_moatbit/cp:migrate-$SHA7
+            docker push docker.cnb.cool/copy_moatbit/cp:web-dev-$SHA7
+            docker push docker.cnb.cool/copy_moatbit/cp:worker-$SHA7
+            docker push docker.cnb.cool/copy_moatbit/cp:auth-$SHA7
+            docker push docker.cnb.cool/copy_moatbit/cp:billing-worker-$SHA7
+        - name: 部署 dev（测试同学环境，3010）
+          image: alpine:3.19
+          script: |
+            sed -i 's|dl-cdn.alpinelinux.org|mirrors.aliyun.com|' /etc/apk/repositories && apk add -q openssh-client
+            SHA7="${CNB_DEPLOY_SHA:-$(echo "${CNB_COMMIT}" | cut -c1-7)}"
+            printf '%b' "$DEPLOY_SSH_KEY" > /tmp/dk && chmod 600 /tmp/dk
+            ssh -i /tmp/dk -p "$DEPLOY_SSH_PORT" -o StrictHostKeyChecking=no -o BatchMode=yes "$DEPLOY_SSH_USER@$DEPLOY_SSH_HOST" "S='$SHA7' WEB_IMAGE='docker.cnb.cool/copy_moatbit/cp:web-dev-$SHA7' WORKER_IMAGE='docker.cnb.cool/copy_moatbit/cp:worker-$SHA7' MIGRATE_IMAGE='docker.cnb.cool/copy_moatbit/cp:migrate-$SHA7' AUTH_IMAGE='docker.cnb.cool/copy_moatbit/cp:auth-$SHA7' BILLING_WORKER_IMAGE='docker.cnb.cool/copy_moatbit/cp:billing-worker-$SHA7' DEPLOY_DIR='/opt/cp/deploy' HEALTH_URL='http://127.0.0.1:3010/api/health' bash -s" < .cnb/deploy-remote.sh
+      failStages:
+        - name: teardown 构建残留
+          script: docker rm -f build-pg-dev || true
+
+  # 槽位按需部署（Agent 专属临时环境）：StartBuild env {SLOT: "d1|d2|d3"}（SHA 默认 main HEAD）
+  # 职责：按槽构建 web-d<N>-<sha7>（域名零填充 baked）→ 复用/重建 worker/migrate → SSH 部署槽位
+  #       （库 DROP/CREATE 干净 schema → .env 生成 → compose up → 迁移 → seed admin → 健康等待）
+  api_trigger_agent_env:
+    - imports:
+        - https://cnb.cool/copy_moatbit/secrets/-/blob/main/agent-ssh.yml
+      services:
+        - docker
+      stages:
+        - name: 槽位构建+部署
+          script: |
+            case "${SLOT:-}" in
+              d1) PORT=3012; DOMAIN=appcp-cn-deving-01.api.18bit.cn; SLOT_DB=open_template_d1; SLOT_USER=cp_d1 ;;
+              d2) PORT=3013; DOMAIN=appcp-cn-deving-02.api.18bit.cn; SLOT_DB=open_template_d2; SLOT_USER=cp_d2 ;;
+              d3) PORT=3014; DOMAIN=appcp-cn-deving-03.api.18bit.cn; SLOT_DB=open_template_d3; SLOT_USER=cp_d3 ;;
+              *) echo "SLOT 必须为 d1|d2|d3"; exit 1 ;;
+            esac
+            SHA7="${CNB_ENV_SHA:-$(echo "${CNB_COMMIT}" | cut -c1-7)}"
+            R='docker.cnb.cool/copy_moatbit/cp'
+            echo "SLOT=$SLOT DOMAIN=$DOMAIN SHA7=$SHA7"
+            grep -q "registry" bunfig.toml || sed -i 's|^\[install\]|[install]\nregistry = "https://registry.npmmirror.com"|' bunfig.toml
+            echo "$CNB_TOKEN" | docker login docker.cnb.cool -u cnb --password-stdin
+            docker build --target migrate -t $R:migrate-$SHA7 .
+            docker build --target worker -t $R:worker-$SHA7 .
+            docker run -d --name build-pg-slot -p 127.0.0.1:15435:5432 -e POSTGRES_USER=cp_build -e POSTGRES_PASSWORD=cp_build -e POSTGRES_DB=open_template pgvector/pgvector:pg18
+            for i in $(seq 1 30); do docker exec build-pg-slot pg_isready -U cp_build -d open_template >/dev/null 2>&1 && break; sleep 2; done
+            docker run --rm --network host -e CI=true -e DATABASE_URL="postgres://cp_build:cp_build@127.0.0.1:15435/open_template" $R:migrate-$SHA7
+            SLOT_URL="https://$DOMAIN"
+            docker build --network host --target runtime -t $R:web-$SLOT-$SHA7 \
+              --build-arg DATABASE_URL="postgres://cp_build:cp_build@127.0.0.1:15435/open_template" \
+              --build-arg BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
+              --build-arg BETTER_AUTH_URL="$SLOT_URL" \
+              --build-arg NEXT_PUBLIC_APP_URL="$SLOT_URL" \
+              --build-arg NEXT_PUBLIC_SITE_URL="$SLOT_URL" \
+              --build-arg NEXT_PUBLIC_TENCENT_RUM_APP_ID="3onK2hL4JqRkO46aQ0" \
+              --build-arg NEXT_PUBLIC_TENCENT_RUM_REGION="zh" \
+              --build-arg APP_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              --build-arg APP_COMMIT_SHA="$CNB_COMMIT" .
+            docker push $R:web-$SLOT-$SHA7
+            docker push $R:worker-$SHA7
+            docker push $R:migrate-$SHA7
+            docker rm -f build-pg-slot
+            printf '%b' "$DEPLOY_SSH_KEY" > /tmp/dk && chmod 600 /tmp/dk
+            ssh -i /tmp/dk -p "$DEPLOY_SSH_PORT" -o StrictHostKeyChecking=no -o BatchMode=yes "$DEPLOY_SSH_USER@$DEPLOY_SSH_HOST" "SLOT_ID='$SLOT' SLOT_PORT='$PORT' SLOT_DOMAIN='$DOMAIN' SLOT_DB='$SLOT_DB' SLOT_USER='$SLOT_USER' WEB_IMAGE='$R:web-$SLOT-$SHA7' WORKER_IMAGE='$R:worker-$SHA7' MIGRATE_IMAGE='$R:migrate-$SHA7' bash -s" < .cnb/deploy-slot-remote.sh
+      failStages:
+        - name: teardown 构建残留
+          script: docker rm -f build-pg-slot || true

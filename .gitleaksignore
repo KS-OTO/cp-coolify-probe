@@ -1,0 +1,87 @@
+# gitleaks 指纹忽略清单（<commit>:<file>:<rule>:<line>）
+# 原则：活泄漏一律在 HEAD 脱敏/删文件并轮换密钥，此处仅收编 git 历史中的既有指纹
+# 2026-09-02 基线：旧平台迁移备份（已 git rm，含 private-key/generic-api-key 等规则）、discourse/1panel/casdoor 测试环境密钥（已脱敏）、测试夹具与 mock token 误报
+6d376e10aee5d75ba32f576b418b0eb88d15c294:.env.example:generic-api-key:21
+6d376e10aee5d75ba32f576b418b0eb88d15c294:docs/后端全栈规划/1panel-client.js:generic-api-key:8
+6d376e10aee5d75ba32f576b418b0eb88d15c294:docs/后端全栈规划/Flutter-认证SDk/集成测试指南.md:generic-api-key:317
+6d376e10aee5d75ba32f576b418b0eb88d15c294:docs/后端全栈规划/Flutter-认证SDk/集成测试指南.md:generic-api-key:319
+6d376e10aee5d75ba32f576b418b0eb88d15c294:docs/后端全栈规划/Flutter-认证SDk/集成测试指南.md:generic-api-key:327
+6d376e10aee5d75ba32f576b418b0eb88d15c294:docs/后端全栈规划/discourse-API调用指南.md:generic-api-key:113
+6d376e10aee5d75ba32f576b418b0eb88d15c294:docs/后端全栈规划/discourse-API调用指南.md:generic-api-key:266
+6d376e10aee5d75ba32f576b418b0eb88d15c294:docs/后端全栈规划/discourse-API调用指南.md:generic-api-key:273
+6d376e10aee5d75ba32f576b418b0eb88d15c294:docs/后端全栈规划/init-discourse.ps1:generic-api-key:20
+6d376e10aee5d75ba32f576b418b0eb88d15c294:docs/后端全栈规划/optimize-discourse.ps1:generic-api-key:21
+6d376e10aee5d75ba32f576b418b0eb88d15c294:docs/后端全栈规划/各类密钥/discourse-API-密钥.md:generic-api-key:30
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/discourse-API-密钥.md:generic-api-key:31
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:105
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:114
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:131
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:148
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:149
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:178
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:19
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:20
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:201
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:228
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:255
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:282
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:309
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:336
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:56
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:71
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:80
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:88
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:generic-api-key:96
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:private-key:12
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:private-key:123
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:private-key:29
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:private-key:38
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:private-key:47
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/各类密钥/旧平台迁移备份.json:private-key:58
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/邮件模板代码/eml格式参考/【火山引擎】EBS升级通知.eml:generic-api-key:156
+837b64b3c53bd9721858c91d1812bd6d5675cf59:docs/后端全栈规划/邮件模板代码/eml格式参考/【火山引擎】EBS升级通知.eml:generic-api-key:181
+dc64310d2f531f7e73150dd833b681c36b536a39:src/data/api-keys.test.ts:generic-api-key:65
+
+# gitleaks 豁免：owner 授权明文的 dev 子账号密钥档案（issue #90；生产前必须轮换）
+031155be9718f73eb31caebf52559fce5495ecd9:docs/后端全栈规划/各类密钥/腾讯云COS存储桶与密钥.md:generic-api-key:61
+031155be9718f73eb31caebf52559fce5495ecd9:docs/后端全栈规划/各类密钥/腾讯云COS存储桶与密钥.md:generic-api-key:62
+031155be9718f73eb31caebf52559fce5495ecd9:docs/后端全栈规划/各类密钥/腾讯云COS存储桶与密钥.md:generic-api-key:70
+031155be9718f73eb31caebf52559fce5495ecd9:docs/后端全栈规划/各类密钥/腾讯云COS存储桶与密钥.md:generic-api-key:71
+
+# 2026-11-12 PR #154：历史提交既有指纹（分支首次纳入 PR 扫描；所有者授权档案/旧部署脚本/测试夹具）
+02681c67094d87fdf1d621d9324ca4cd6ea19239:docs/后端全栈规划/各类密钥/CNB云原生构建账号与密钥.md:github-fine-grained-pat:30
+1d3aca747c306c8111769fa370566e796326995d:src/components/auth/api-key/create-api-key-dialog.test.tsx:generic-api-key:16
+6520522542973198063e36e492c1645fbec5c3f8:docs/后端全栈规划/各类密钥/CNB云原生构建账号与密钥.md:curl-auth-user:53
+6520522542973198063e36e492c1645fbec5c3f8:docs/后端全栈规划/各类密钥/CNB云原生构建账号与密钥.md:github-fine-grained-pat:30
+6520522542973198063e36e492c1645fbec5c3f8:docs/后端全栈规划/各类密钥/服务器SSH.md:private-key:29
+66a8465734c2165ddec74f06d3551340e231b4d8:.local/deploy-dev-0.1.15.sh:generic-api-key:25
+66a8465734c2165ddec74f06d3551340e231b4d8:.local/deploy-dev-0.1.15.sh:generic-api-key:38
+6818dfb64bf82d3519eb9c02aae8aa9479692955:docs/后端全栈规划/各类密钥/短信验证码密钥.md:alibaba-access-key-id:9
+6818dfb64bf82d3519eb9c02aae8aa9479692955:docs/后端全栈规划/各类密钥/短信验证码密钥.md:generic-api-key:11
+# 2026-11-23：APP v2.0 提交 36dd559 的测试夹具（合成 secret / 签名向量样例，非真实凭据）
+36dd559650eb9dd98771904467b9fcf03c0fb3c3:docs/contracts/signing/vectors/artifact-signature.json:generic-api-key:8
+36dd559650eb9dd98771904467b9fcf03c0fb3c3:src/data/api-keys-legacy.test.ts:generic-api-key:42
+36dd559650eb9dd98771904467b9fcf03c0fb3c3:src/data/app-account-rule-files.test.ts:generic-api-key:21
+36dd559650eb9dd98771904467b9fcf03c0fb3c3:src/data/app-accounts-admin.test.ts:generic-api-key:15
+36dd559650eb9dd98771904467b9fcf03c0fb3c3:src/data/devices-admin.test.ts:generic-api-key:21
+36dd559650eb9dd98771904467b9fcf03c0fb3c3:src/data/devices-list.test.ts:generic-api-key:24
+36dd559650eb9dd98771904467b9fcf03c0fb3c3:src/data/policies-admin.test.ts:generic-api-key:30
+36dd559650eb9dd98771904467b9fcf03c0fb3c3:src/lib/contract/cursor.test.ts:generic-api-key:11
+36dd559650eb9dd98771904467b9fcf03c0fb3c3:src/lib/contract/idempotency.test.ts:generic-api-key:33
+36dd559650eb9dd98771904467b9fcf03c0fb3c3:tests/api/pagination.test.ts:generic-api-key:19
+# 2026-11-24：PR #163 压缩合并提交 04f4165 的测试夹具（合成常量，非真实凭据）；
+# 对应字面量已在 42a9632 之后改为 `.padEnd` 派生，历史提交不可改写故保留指纹。
+04f4165d52a52b1ab7e9d54b9da5f4297a2d955a:src/data/api-keys-legacy.test.ts:generic-api-key:42
+04f4165d52a52b1ab7e9d54b9da5f4297a2d955a:src/data/app-account-rule-files.test.ts:generic-api-key:21
+04f4165d52a52b1ab7e9d54b9da5f4297a2d955a:src/data/app-accounts-admin.test.ts:generic-api-key:15
+04f4165d52a52b1ab7e9d54b9da5f4297a2d955a:src/data/devices-admin.test.ts:generic-api-key:21
+04f4165d52a52b1ab7e9d54b9da5f4297a2d955a:src/data/devices-list.test.ts:generic-api-key:24
+04f4165d52a52b1ab7e9d54b9da5f4297a2d955a:src/data/policies-admin.test.ts:generic-api-key:30
+04f4165d52a52b1ab7e9d54b9da5f4297a2d955a:src/lib/contract/cursor.test.ts:generic-api-key:11
+04f4165d52a52b1ab7e9d54b9da5f4297a2d955a:src/lib/contract/idempotency.test.ts:generic-api-key:33
+04f4165d52a52b1ab7e9d54b9da5f4297a2d955a:tests/api/pagination.test.ts:generic-api-key:19
+
+# 2026-12-01 PR #204：owner 授权明文 dev 凭据档案（同 issue #90 口径）与历史测试夹具
+f29ee9627b8fba2451d64abee1b7282dd5fc5596:docs/后端全栈规划/各类密钥/阿里云OSS对象存储与密钥.md:alibaba-access-key-id:33
+9f7190bf24c90c6558deed61f19b230838931eb5:CHANGELOG.md:stripe-access-token:11
+296ce6b60caa7176dd25639cb591ccf090effa59:src/app/api/rpc/[[...rest]]/route.test.ts:stripe-access-token:180

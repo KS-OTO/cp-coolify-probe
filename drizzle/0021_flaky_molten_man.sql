@@ -1,0 +1,2 @@
+ALTER TABLE "auth_email_events" DROP CONSTRAINT "auth_email_events_scenario_allowed";--> statement-breakpoint
+ALTER TABLE "auth_email_events" ADD CONSTRAINT "auth_email_events_scenario_allowed" CHECK ("auth_email_events"."scenario" IN ('email_verification', 'password_reset', 'change_email_confirmation', 'delete_account_verification', 'password_changed', 'magic_link', 'organization_invitation'));

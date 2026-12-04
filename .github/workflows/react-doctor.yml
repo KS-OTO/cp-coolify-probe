@@ -1,0 +1,39 @@
+name: React Doctor
+
+# Official v2 Action: PR comments / inline review / commit status / score trend.
+# The scanner follows npm `latest`; local `bunx react-doctor@latest` matches it.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  statuses: write
+
+concurrency:
+  group: react-doctor-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  react-doctor:
+    name: React Doctor
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: millionco/react-doctor@v2
+        with:
+          # Keep the scanner on npm latest, matching local `bunx @latest`.
+          version: latest
+          # The Action forces a full-project scan outside pull requests, so
+          # this records the main-branch score trend without failing main.
+          scope: changed
+          blocking: ${{ github.event_name == 'pull_request' && 'warning' || 'none' }}

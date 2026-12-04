@@ -1,0 +1,118 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "tabWidth": 2,
+  "useTabs": false,
+  "semi": true,
+  "singleQuote": false,
+  "trailingComma": "all",
+  "bracketSpacing": true,
+  "arrowParens": "always",
+  "endOfLine": "lf",
+  "insertFinalNewline": true,
+  "sortImports": {
+    "enabled": true,
+    "customGroups": [
+      {
+        "groupName": "react-next",
+        "elementNamePattern": ["react", "react-dom", "next", "next/*"]
+      },
+      {
+        "groupName": "tiptap",
+        "elementNamePattern": ["@tiptap/*"]
+      },
+      {
+        "groupName": "auth",
+        "elementNamePattern": ["better-auth", "better-auth/*"]
+      },
+      {
+        "groupName": "orpc",
+        "elementNamePattern": ["@orpc/*"]
+      },
+      {
+        "groupName": "tanstack",
+        "elementNamePattern": ["@tanstack/*"]
+      },
+      {
+        "groupName": "drizzle",
+        "elementNamePattern": ["drizzle-orm", "drizzle-kit"]
+      },
+      {
+        "groupName": "zod-zustand",
+        "elementNamePattern": ["zod", "zod-compiler", "zustand"]
+      },
+      {
+        "groupName": "libs",
+        "elementNamePattern": ["dayjs", "jose", "nanoid", "aegis-web-sdk"]
+      },
+      {
+        "groupName": "faker",
+        "elementNamePattern": ["@faker-js/*"]
+      },
+      {
+        "groupName": "bun-libs",
+        "elementNamePattern": ["bun", "bun:*"]
+      },
+      {
+        "groupName": "server-db",
+        "elementNamePattern": ["@/server/*", "@/db", "@/db/*"]
+      },
+      {
+        "groupName": "data",
+        "elementNamePattern": ["@/data/*"]
+      },
+      {
+        "groupName": "lib-shared",
+        "elementNamePattern": ["@/lib/*", "@/i18n/*", "@/schemas/*"]
+      },
+      {
+        "groupName": "stores",
+        "elementNamePattern": ["@/stores/*"]
+      },
+      {
+        "groupName": "components",
+        "elementNamePattern": ["@/components/*", "@/app/*"]
+      }
+    ],
+    "groups": [
+      "builtin",
+      "react-next",
+      "tiptap",
+      "auth",
+      "orpc",
+      "tanstack",
+      "drizzle",
+      "zod-zustand",
+      "libs",
+      "faker",
+      "bun-libs",
+      "external",
+      [
+        "internal",
+        "subpath",
+        "server-db",
+        "data",
+        "lib-shared",
+        "stores",
+        "components"
+      ],
+      ["parent", "sibling", "index"],
+      "style",
+      "unknown"
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["*.test.ts", "*.test.tsx", "*.spec.ts", "*.spec.tsx"],
+      "options": {
+        "printWidth": 120
+      }
+    },
+    {
+      "files": ["*.json", "*.jsonc", "*.json5"],
+      "options": {
+        "printWidth": 80
+      }
+    }
+  ]
+}

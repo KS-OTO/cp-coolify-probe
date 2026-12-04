@@ -1,0 +1,8 @@
+node_modules
+.next
+dist
+coverage
+docs/参考代码*
+docs/后端全栈规划/1panel-client.js
+src/components/auth/theme/**
+src/lib/auth/theme-plugin.ts

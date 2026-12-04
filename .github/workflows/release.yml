@@ -1,0 +1,77 @@
+# 版本发布（版本号唯一写入者）
+#
+# 职责（见 docs/requirements/version-management.md）：
+#   1. 合并进 main 即按判定表自动递增 patch（普通合并）或原样发布（人工已提升 version.json）
+#   2. 需要提升主/次版本时：改 version.json 并合并（自动跟进），或手动触发本 workflow 选择递增位
+#   3. 打 annotated tag（纯数值，无 v 前缀）+ 创建 GitHub Release（生成发布说明）
+#
+# 为什么不在 PR 内改版本号：并行 PR 之间不存在共享可变状态，版本号文件冲突在构造上不可能。
+# 为什么用 tag 而非「CI 回写版本文件到 main」：后者会产生机器人提交、撞 main-merge-only 门禁、
+# 并形成 CI 自触发回路；本方案仅在需要递增时产生一次版本提交（幂等、可重跑）。
+#
+# 并发：同组串行化且绝不取消进行中的发布——两次合并并发时依次发布，绝不重号。
+# 交互：本 workflow 与 CI 并行跑；镜像构建请取 tag 指向的提交（该提交是已过 CI 的合并提交
+# 加上一次受白名单约束的版本提交）。
+name: Release Version
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "递增位（auto = 按 version.json 判定：普通合并自动 patch、人工已提升则原样发布）"
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+      dry_run:
+        description: "仅计算并打印计划，不产生任何提交 / tag / Release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-version
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Tag & Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # 仅本 job 需要写权限：推送发布提交 / tag、创建 Release；工作流其余部分保持只读
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # 计算下一版本需要完整 tag 历史
+          # 发布 job 必须保留凭据才能推送 tag 与版本提交（ci.yml 的 false 是只读校验场景的硬化为）
+          persist-credentials: true
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - name: 计算并发布版本
+        # workflow 输入经 env 传递（zizmor template-injection：禁止表达式直入 run 脚本）
+        env:
+          INPUT_BUMP: ${{ inputs.bump }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bun run release:version
+
+      - name: 发布摘要
+        if: always()
+        run: |
+          {
+            echo "### 版本发布"
+            echo ""
+            echo "- 最新 tag：\`$(git tag --list --sort=-v:refname | head -1)\`"
+            echo "- 发布提交：\`$(git rev-parse --short=12 HEAD)\`"
+            echo "- 版本配置：\`$(cat version.json | tr -d '\n')\`"
+            echo ""
+            echo "> 镜像构建取本 tag 指向的提交；\`APP_COMMIT_SHA\` 可选注入（未注入时版本 API 的 commitSha 为 null）。"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,91 @@
+name: 🐛 Bug 报告
+description: 报告一个明确的可复现缺陷
+labels: ["bug", "needs-triage"]
+assignees: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        报告 bug 之前请确认：
+        - 用最新 main 分支可复现
+        - 已在现有 issue 中搜索过
+        - 已附上最小复现 / 错误截图 / 日志片段
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: 简要描述
+      description: 一句话讲清楚是什么坏了
+      placeholder: |
+        例：登录页在 zh-HK 区域下 OAuth 回调 404
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 从空环境到 bug 出现的完整步骤
+      placeholder: |
+        1. 打开 /sign-in
+        2. 切换语言为 zh-HK
+        3. 点击 GitHub OAuth 按钮
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+      description: 按设计应该是什么样的
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      description: 实际看到了什么
+    validations:
+      required: true
+
+  - type: input
+    id: commit
+    attributes:
+      label: 引入版本 / commit
+      description: 出问题的最早版本或 commit hash
+      placeholder: 1.4.4 / a1b2c3d
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 影响面
+      multiple: true
+      options:
+        - auth（认证 / OIDC / 2FA）
+        - data（数据库 / drizzle）
+        - api（oRPC / OpenAPI）
+        - ui（页面 / 组件）
+        - i18n（intlayer / 字典）
+        - email（邮件 / SMTP）
+        - infra（CI / Docker / 部署）
+        - security（密钥 / 漏洞）
+        - docs
+        - other
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 错误日志 / 截图
+      description: 粘贴关键日志或上传截图
+      render: shell
+
+  - type: checkboxes
+    id: severity
+    attributes:
+      label: 严重程度自评
+      options:
+        - label: 🔴 阻断（核心流程不可用）
+        - label: 🟠 严重（影响生产环境）
+        - label: 🟡 一般（有 workaround）
+        - label: 🟢 轻微（UI / 文案）

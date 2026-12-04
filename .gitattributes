@@ -1,0 +1,21 @@
+# 统一行尾：仓库与工作区一律 LF（跨 Windows/Linux/CI 一致，杜绝行尾噪音提交）
+* text=auto eol=lf
+# Windows 专属脚本保留 CRLF
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+# 二进制豁免（text=auto 自动检测，显式声明以防误判）
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.zip binary
+*.jar binary
+*.gz binary
+*.xz binary
+*.pdf binary

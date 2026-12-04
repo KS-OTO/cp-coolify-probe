@@ -1,0 +1,6 @@
+{
+  "*.{ts,tsx,js,jsx,mjs,mts,cts}": ["bun run format"],
+  "src/**/*.{ts,tsx}": ["bun run lint:fix"],
+  "*.{json,md,yml,yaml,html,css,toml}": ["bun run format"],
+  "ignore": [".trae/**"]
+}

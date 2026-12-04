@@ -1,0 +1,8 @@
+# 手动触发按钮（分支详情页）—— issue #130 Phase 2
+# 事件流水线定义在本仓库根 .cnb.yml 的 $: 段
+branch:
+  - reg: ^main$
+    buttons:
+      - name: 立即同步 GitHub
+        description: 从主库 moatbit/cp 拉取最新提交与 tag（rebase 保留 CNB 配置）
+        event: web_trigger_sync_from_github

@@ -1,0 +1,73 @@
+name: ✨ 功能请求
+description: 提出一个新功能或对现有功能的改进
+labels: ["enhancement", "needs-triage"]
+assignees: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提需求之前请确认：
+        - 已在现有 issue / 路线图中搜索过
+        - 与「国际化 SaaS 脚手架」的核心定位一致
+        - 附上用户故事或 JTBD 视角的动机
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题 / 动机
+      description: 你要解决什么？为谁解决？
+      placeholder: |
+        As an admin,
+        I want to bulk-import users from CSV,
+        so that I don't have to manually create 200 users.
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: 建议方案
+      description: 你认为应该怎么实现
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 替代方案
+      description: 考虑过哪些替代方案？放弃的理由
+      placeholder: |
+        - 现成的 Better Auth admin API：缺少 CSV 解析
+        - 第三方 SaaS：超出预算
+        - 不做：人力成本不可接受
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: 影响面
+      description: 涉及哪些模块 / 表 / 接口
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 范围
+      options:
+        - label: 涉及数据库 schema
+        - label: 涉及 OpenAPI / oRPC 契约
+        - label: 涉及 i18n 字典（需三语齐偶）
+        - label: 涉及 RBAC / 权限矩阵
+        - label: 涉及新依赖
+        - label: 涉及 secrets / 环境变量
+        - label: 需要可访问性审查
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 优先级建议
+      options:
+        - P0（立即做）
+        - P1（本月内）
+        - P2（下季度）
+        - P3（路线图）

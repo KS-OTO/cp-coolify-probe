@@ -1,0 +1,17 @@
+# Semgrep 扫描排除（issue #44：Semgrep CE 集成）
+# 语法与 .gitignore 一致；仅排除「非生产输入面」，禁止用整目录大排除掩盖真问题
+
+# 参考代码 / 第三方样例（文档资产，非本项目运行代码）
+docs/参考代码（参考页面结构）/
+
+# 依赖与构建产物
+node_modules/
+.next/
+.intlayer/
+coverage/
+dist/
+build/
+openapi.json
+
+# 锁文件（由 p/package-managers 的专用规则覆盖，无需通用扫描）
+bun.lock

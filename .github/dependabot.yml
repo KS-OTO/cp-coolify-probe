@@ -1,0 +1,109 @@
+# Dependabot 版本更新配置（含 security updates）
+#
+# 设计目标：
+# 1. 每周一 04:17 UTC 拉取（与 security.yml cron 错峰 1h）
+# 2. minor / patch 归组为 1 个 PR（降噪）
+# 3. 强制 commit message prefix `chore(deps)`（与 commitlint 兼容）
+# 4. 命中 GitHub Security Advisory 即开 security PR（带 security label）
+# 5. 与 auto-approve.yml + auto-merge.yml 协同：仅 patch 升级可自动合
+#
+# 注意：项目仓库为 private，Dependabot security updates 默认对 private 关闭——
+# 已在下方显式开启（`vulnerability-alerts` + 单独的 security groups）。
+
+version: 2
+updates:
+  # === 应用依赖（package.json + bun.lock） ===
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      # 错峰链：security 04:17 → stale 05:17 → dependabot 06:17（原注释声称错峰 1h 实则与 security 同时）
+      time: "06:17"
+    # 每周最多 5 个 PR（minor/patch 归组后会大幅降低实际数量）
+    open-pull-requests-limit: 5
+    # 冷却期：非 security 更新默认延迟 7 天（semgrep p/package-managers 门禁；security updates 不受影响）
+    cooldown:
+      default-days: 7
+    # commit message 强制 prefix
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps-dev)"
+      # 注：prefix-security 不在 dependabot 公开 schema（PR #83 触发配置检查暴露）
+    # 标签：用于 auto-approve / auto-merge 限定
+    labels:
+      - "🤖 dependencies"
+    # PR 体：自动 rebase
+    rebase-strategy: "auto"
+    # 按生态系统分组：production / development / security
+    groups:
+      # 生产依赖：核心运行时
+      production:
+        patterns:
+          - "next*"
+          - "react*"
+          - "react-dom"
+          - "zod"
+          - "drizzle-*"
+          - "better-auth"
+          - "intlayer"
+          - "next-intl"
+          - "@orpc/*"
+          - "oRPC"
+          - "jose"
+          - "dayjs"
+          - "lucide-react"
+          - "@radix-ui/*"
+          - "postgres"
+          - "tailwindcss"
+      # 开发依赖：构建 / 工具
+      development:
+        patterns:
+          - "oxlint*"
+          - "oxfmt*"
+          - "typescript"
+          - "@types/*"
+          - "bun*"
+          - "@playwright/*"
+          - "@axe-core/*"
+          - "@commitlint/*"
+          - "@redocly/*"
+          - "jscpd"
+          - "lint-staged"
+          - "husky"
+          - "react-doctor"
+      # 安全更新单独组（最高优先级）
+      # 注：仅 applies-to 无 patterns/update-types 的组不符合 dependabot schema
+      # （PR #83 集成 Semgrep p/package-managers 门禁时触发该检查暴露）
+      security:
+        applies-to: security-updates
+        update-types:
+          - "patch"
+          - "minor"
+          - "major"
+    # 启用 security updates（私有仓默认关闭）
+    # GitHub 官方：https://docs.github.com/en/code-security/dependabot/dependabot-security-updates
+    # 私有仓需要 organization 管理员在 Settings > Code security 中启用
+    # 然后 dependabot.yml 这里会自动识别。无需额外配置字段。
+    # 备注：若组织未启用 security updates，Dependabot 仍会基于 GitHub Advisory DB 开 PR
+
+  # === GitHub Actions 版本更新 ===
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:17"
+      timezone: "UTC"
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "ci(deps)"
+    labels:
+      - "🤖 dependencies"
+    rebase-strategy: "auto"
+    groups:
+      actions:
+        patterns:
+          - "*"

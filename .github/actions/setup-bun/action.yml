@@ -1,0 +1,22 @@
+# 复合 Action：Bun 环境 + 依赖缓存
+#
+# 背景（issue #37）：ci.yml 的 quality-gate / coverage / integration 三个 job
+# 各自重复同一段「setup-bun + actions/cache」（jscpd yml 簇，3 组克隆）。
+# 抽为复合 action 后版本号与缓存键单一来源维护；`bun install` 留在各 job
+# （仅 1 行，不构成重复阈值）。
+name: Setup Bun and cache
+description: 安装 Bun 1.4.4 并恢复 ~/.bun/install/cache 缓存
+
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version: 1.4.4
+
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ hashFiles('**/bun.lock') }}
+        restore-keys: |
+          bun-${{ runner.os }}-

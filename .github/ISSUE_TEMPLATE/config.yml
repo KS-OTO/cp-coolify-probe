@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📚 项目文档
+    url: https://github.com/KS-OTO/open-template-base/tree/main/docs
+    about: 阅读 AGENTS.md、CLAUDE.md、PR质量控制优化方案.md
+  - name: 💬 讨论
+    url: https://github.com/KS-OTO/open-template-base/discussions
+    about: 非紧急问题或方案讨论

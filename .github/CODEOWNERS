@@ -1,0 +1,46 @@
+# CODEOWNERS — 关键路径自动评审人
+#
+# 规则：
+#   - 越靠下越优先（最后匹配覆盖前者）
+#   - 路径匹配规则：`*` 单段、`**` 多段、`/` 起头 = 仓库根
+#   - 团队 handle 必须存在；如未建团队先用 main 单 owner 占位
+#   - 触发条件：在 branch protection 勾选 "Require review from Code Owners"
+#
+# 当前为单人开发期：所有路径默认 @main-owner；后续建立团队后拆分
+# 拆分时建议团队：@org/auth-team / @org/data-team / @org/frontend-team / @org/devx-team
+
+# === 兜底：所有变更都需 @main-owner 评审 ===
+* @main-owner
+
+# === 认证 / OIDC / 2FA / RBAC（高敏感） ===
+/src/lib/auth/ @main-owner
+/src/components/auth/ @main-owner
+/src/data/auth/ @main-owner
+
+# === 数据库 schema / migration / drizzle 变更 ===
+/drizzle/ @main-owner
+/src/data/ @main-owner
+/src/schemas/ @main-owner
+
+# === Server Actions / oRPC 入口 ===
+/src/actions/ @main-owner
+/src/server/ @main-owner
+
+# === 邮件 / SMTP / 模板注入面 ===
+/src/lib/email/ @main-owner
+/src/components/content/ @main-owner
+
+# === i18n 字典（破坏性潜在） ===
+/src/lib/i18n/ @main-owner
+# === CI / 工程基线 ===
+/.github/ @main-owner
+/scripts/ @main-owner
+package.json @main-owner
+bun.lock @main-owner
+/oxlint* @main-owner
+/tsconfig*.json @main-owner
+/playwright.config.ts @main-owner
+/next.config.ts @main-owner
+
+# === 外部 API 文档域（各项目 PR 投递的 openapi.json） ===
+/api-docs/sources/ @main-owner
