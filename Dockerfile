@@ -91,7 +91,6 @@ ENV NODE_ENV=production \
 RUN --mount=type=cache,target=/app/.next/cache \
   bun run version:check \
   && bun run intlayer:build \
-  && bun run openapi:generate \
   && bun --bun next build \
   && find .next/standalone -mindepth 1 -maxdepth 1 \
        ! -name '.next' ! -name 'node_modules' \
